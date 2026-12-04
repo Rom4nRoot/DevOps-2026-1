@@ -110,7 +110,7 @@ async function showApp() {
 
 async function loadMusicians() {
     try {
-        const musicians = await apiRequest('/musicians');
+        const musicians = await apiRequest('/musicians/');
         const tbody = document.querySelector('#musicians-table tbody');
         tbody.innerHTML = '';
         
@@ -139,7 +139,7 @@ async function addMusician(e) {
     const genre = document.getElementById('musician-genre').value;
     
     try {
-        await apiRequest('/musicians', 'POST', { name, genre });
+        await apiRequest('/musicians/', 'POST', { name, genre });
         e.target.reset();
         loadMusicians();
     } catch (err) { alert('Ошибка: ' + err.message); }
@@ -155,15 +155,15 @@ async function deleteMusician(id) {
 
 async function loadDiscs() {
      try {
-        const discs = await apiRequest('/discs');
-        const musicians = await apiRequest('/musicians');
+        const discs = await apiRequest('/discs/');
+        const musicians = await apiRequest('/musicians/');
         const tbody = document.querySelector('#discs-table tbody');
         tbody.innerHTML = '';
-        
+
         discs.forEach(d => {
             const musician = musicians.find(m => m.id === d.musician_id);
             const musicianName = musician ? musician.name : 'Неизвестный';
-            
+
             let actionButtons = '';
             if (currentUserRole === 'admin') {
                 actionButtons = `
@@ -171,7 +171,7 @@ async function loadDiscs() {
                     <button class="btn-danger" onclick="deleteDisc(${d.id})" style="padding: 4px 8px; font-size: 12px;">Удалить</button>
                 `;
             }
-            
+
             tbody.innerHTML += `
                 <tr>
                     <td>${d.id}</td>
@@ -183,7 +183,7 @@ async function loadDiscs() {
                 </tr>
             `;
         });
-        
+
         const select = document.getElementById('sale-disc');
         select.innerHTML = '<option value="">Выберите диск</option>';
         discs.forEach(d => {
@@ -204,7 +204,7 @@ async function addDisc(e) {
     const stock = parseInt(document.getElementById('disc-stock').value);
 
     try {
-        await apiRequest('/discs', 'POST', { title, musician_id, price, stock });
+        await apiRequest('/discs/', 'POST', { title, musician_id, price, stock });
         e.target.reset();
         loadDiscs();
     } catch (err) { alert('Ошибка: ' + err.message); }
@@ -221,7 +221,7 @@ async function deleteDisc(id) {
 async function restockDisc(discId) {
     const qtyStr = prompt("Введите количество дисков для пополнения остатка:");
     if (!qtyStr) return;
-    
+
     const quantity = parseInt(qtyStr);
     if (isNaN(quantity) || quantity <= 0) {
         alert("Ошибка: введите корректное положительное число");
@@ -246,7 +246,7 @@ async function makeSale(e) {
     msgEl.innerText = '';
 
     try {
-        await apiRequest('/sales', 'POST', { disc_id, quantity });
+        await apiRequest('/sales/', 'POST', { disc_id, quantity });
         msgEl.innerText = 'Продажа успешно оформлена!';
         e.target.reset();
         loadDiscs();
@@ -259,16 +259,16 @@ async function makeSale(e) {
 
 async function loadSales() {
     try {
-        const sales = await apiRequest('/sales');
-        const discs = await apiRequest('/discs');
+        const sales = await apiRequest('/sales/');
+        const discs = await apiRequest('/discs/');
         const tbody = document.querySelector('#sales-table tbody');
         tbody.innerHTML = '';
-        
+
         sales.forEach(s => {
             const disc = discs.find(d => d.id === s.disc_id);
             const discTitle = disc ? disc.title : 'Удаленный диск';
             const date = new Date(s.sold_at).toLocaleString('ru-RU');
-            
+
             tbody.innerHTML += `
                 <tr>
                     <td>${s.id}</td>
