@@ -64,3 +64,17 @@ def test_response_contains_instance_id_header(client):
     response = client.get("/health")
     assert INSTANCE_ID
     assert response.headers["X-Instance-ID"] == INSTANCE_ID
+
+
+def test_version_endpoint_reports_build_info(client, monkeypatch):
+    from app import main
+
+    monkeypatch.setattr(main, "APP_VERSION", "sha-test")
+    monkeypatch.setattr(main, "GIT_SHA", "abc123")
+    response = client.get("/version")
+    assert response.status_code == 200
+    assert response.json() == {
+        "version": "sha-test",
+        "commit": "abc123",
+        "instance": main.INSTANCE_ID,
+    }

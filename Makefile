@@ -124,7 +124,7 @@ secrets: ## Поиск секретов в файлах проекта (gitleaks
 	docker run --rm -v "$(CURDIR):/repo" -w /repo $(GITLEAKS_IMAGE) detect --source /repo --no-git --redact -v --config /repo/.gitleaks.toml --report-format json --report-path /repo/backend/reports/gitleaks.json
 
 image: ## Собрать образ приложения с тегом APP_VERSION (в CI: sha-<commit>)
-	docker build -t music-store:$(APP_VERSION) --label org.opencontainers.image.revision=$(GIT_SHA) --label org.opencontainers.image.source=$(REPO_URL) .
+	docker build -t music-store:$(APP_VERSION) --build-arg APP_VERSION=$(APP_VERSION) --build-arg GIT_SHA=$(GIT_SHA) --label org.opencontainers.image.revision=$(GIT_SHA) --label org.opencontainers.image.source=$(REPO_URL) .
 
 image-scan: ## Анализ образа на уязвимости HIGH/CRITICAL (trivy)
 	mkdir -p $(BACKEND)/reports
@@ -134,3 +134,6 @@ image-scan: ## Анализ образа на уязвимости HIGH/CRITICAL
 
 ci-guard: ## Защита критических файлов: сравнение с origin/main (как в CI)
 	python3 scripts/ci_guard.py
+
+release-check: ## Самопроверка скриптов выпуска на поддельном docker (без сервера)
+	bash release/selftest.sh

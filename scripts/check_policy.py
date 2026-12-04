@@ -177,6 +177,37 @@ def check_ci_pipeline() -> None:
                 fail(f"CODEOWNERS: не защищён критический путь {path}")
 
 
+def check_cd_pipeline() -> None:
+    workflow = ROOT / ".github" / "workflows" / "deploy.yml"
+    if not workflow.exists():
+        fail(".github/workflows/deploy.yml отсутствует")
+        return
+    text = workflow.read_text(encoding="utf-8")
+    for pattern, label in (
+        (r"continue-on-error\s*:\s*true", "continue-on-error: true"),
+        (r"\|\|\s*true\b", "|| true"),
+        (r"\bif\s*:\s*false\b", "if: false"),
+        (r"docker\s+build\b|docker\s+compose\s+build\b", "сборка образа в pipeline развёртывания"),
+    ):
+        if re.search(pattern, text):
+            fail(f"deploy.yml: недопустимо ({label})")
+    for required, label in (
+        ("concurrency:", "ограничение одновременных развёртываний (concurrency)"),
+        ("environment: staging", "окружение staging"),
+        ("workflow_run", "запуск после успешного CI"),
+        ("smoke_test.py", "смок-тест после развёртывания"),
+        ('"confirm $RELEASE_ID"', "подтверждение выпуска только после проверок"),
+    ):
+        if required not in text:
+            fail(f"deploy.yml: нет обязательного элемента: {label}")
+    compose = ROOT / "release" / "compose.release.yaml"
+    if not compose.exists() or "build: !reset null" not in compose.read_text(encoding="utf-8"):
+        fail("release/compose.release.yaml: на сервере должна быть запрещена сборка образа")
+    owners = (ROOT / ".github" / "CODEOWNERS").read_text(encoding="utf-8")
+    if "/release/" not in owners:
+        fail("CODEOWNERS: не защищён каталог /release/")
+
+
 def main() -> int:
     global checks
     baseline = read_baseline()
@@ -188,6 +219,7 @@ def main() -> int:
         check_no_secrets_in_repo,
         lambda: check_traceability(baseline),
         check_ci_pipeline,
+        check_cd_pipeline,
     ):
         check()
         checks += 1

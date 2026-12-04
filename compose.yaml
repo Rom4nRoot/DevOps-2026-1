@@ -35,7 +35,7 @@ x-app-environment: &app-environment
   DATABASE_URL: postgresql+psycopg://appuser:${APP_DB_PASSWORD:?Задайте APP_DB_PASSWORD в .env.docker}@db:5432/music_store
   SECRET_KEY: ${SECRET_KEY:?Задайте SECRET_KEY в .env.docker}
   ALGORITHM: HS256
-  ACCESS_TOKEN_EXPIRE_MINUTES: "30"
+  ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
 
 services:
   db:
@@ -97,6 +97,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        APP_VERSION: ${APP_VERSION}
     environment:
       <<: *app-environment
       INSTANCE_ID: app1

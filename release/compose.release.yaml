@@ -1,0 +1,11 @@
+# Переопределение compose.yaml для целевого сервера.
+# Образ приложения берётся только из registry (IMAGE_REPO:APP_VERSION), сборка на сервере невозможна.
+# Применяется поверх compose.yaml: docker compose -f compose.yaml -f release/compose.release.yaml ...
+services:
+  app1:
+    image: ${IMAGE_REPO:?Задайте IMAGE_REPO в .env.release}:${APP_VERSION:?}
+    build: !reset null
+  app2:
+    image: ${IMAGE_REPO:?Задайте IMAGE_REPO в .env.release}:${APP_VERSION:?}
+  migrate:
+    image: ${IMAGE_REPO:?Задайте IMAGE_REPO в .env.release}:${APP_VERSION:?}
