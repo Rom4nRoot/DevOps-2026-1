@@ -9,7 +9,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_URL="${REPO_URL:-https://github.com/Skilzarik/DevOps-2026-1.git}"
+REPO_URL="${REPO_URL:-https://github.com/Rom4nRoot/DevOps-2026-1.git}"
 BRANCH="${BRANCH:-main}"
 APP_DIR="${APP_DIR:-/opt/myapp}"
 VENV="$APP_DIR/venv"
