@@ -45,6 +45,12 @@ COPY frontend /app/frontend
 # Код принадлежит root и доступен только на чтение: приложение не может его изменить
 RUN chmod -R a+rX /app
 
+# Версия и коммит сборки: приложение показывает их на адресе /version
+ARG APP_VERSION=dev
+ARG GIT_SHA=unknown
+ENV APP_VERSION=$APP_VERSION \
+    GIT_SHA=$GIT_SHA
+
 USER 10001:10001
 EXPOSE 8000
 

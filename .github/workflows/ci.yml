@@ -64,6 +64,8 @@ jobs:
       - run: bash ci/run.sh make deps
       - name: Запреты проекта (тесты, пороги, исключения, секреты, версии, CI)
         run: bash ci/run.sh make policy
+      - name: Самопроверка скриптов выпуска (неверный тег, переменные, healthcheck, возврат)
+        run: bash ci/run.sh make release-check
 
   test:
     name: test

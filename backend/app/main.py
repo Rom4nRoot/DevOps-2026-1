@@ -39,6 +39,16 @@ async def add_instance_id_header(request, call_next):
     return response
 
 
+APP_VERSION = os.environ.get("APP_VERSION", "dev")
+GIT_SHA = os.environ.get("GIT_SHA", "unknown")
+
+
+@app.get("/version")
+def version():
+    """Версия работающего приложения: тег образа и коммит (Лаб. 6)."""
+    return {"version": APP_VERSION, "commit": GIT_SHA, "instance": INSTANCE_ID}
+
+
 @app.get("/health")
 def healthcheck():
     db = SessionLocal()

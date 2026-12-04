@@ -32,3 +32,4 @@
 | R22 | 5. Схема БД создаётся миграциями (чистая и заполненная БД) | test_migrations.py::test_clean_db_is_created_by_migrations, test_migrations.py::test_upgrade_keeps_existing_data_and_fixes_invalid_values |
 | R23 | 4.3b. Веб-интерфейс: формы, таблицы, кнопки | нет автоматической проверки (ручное тестирование по ТЗ 6.1; тест лишь проверяет отдачу страницы) |
 | R24 | Лаб. 4 (доп.). Каждый ответ содержит идентификатор экземпляра приложения | test_service.py::test_response_contains_instance_id_header |
+| R25 | Лаб. 6. Адрес /version показывает версию и коммит работающего приложения | test_service.py::test_version_endpoint_reports_build_info |

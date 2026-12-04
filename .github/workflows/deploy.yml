@@ -1,0 +1,173 @@
+# Развёртывание в тестовое окружение (Лаб. 6). Критический файл приёмки (CODEOWNERS).
+# Запуск: автоматически после успешного CI на main (образ уже опубликован), либо вручную
+# (workflow_dispatch): развернуть конкретный тег или вернуть предыдущую версию.
+# Образ только скачивается на сервере из registry, там он не собирается.
+# Выпуск принимается (confirm) только после проверки контейнеров, /health, /version и смок-теста.
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Действие: deploy (развернуть тег) или rollback (вернуть версию)"
+        type: choice
+        options: [deploy, rollback]
+        default: deploy
+      tag:
+        description: "Тег образа sha-<40 символов>. Для rollback пусто означает предыдущую подтверждённую версию"
+        required: false
+        type: string
+
+# Одновременно выполняется только одно развёртывание; остальные ждут своей очереди
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  deploy:
+    name: deploy-staging
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    # Исполнитель в сети тестового сервера (self-hosted runner с меткой staging)
+    runs-on: [self-hosted, staging]
+    # Окружение staging: развёртывание разрешено только из ветки main (настройка окружения)
+    environment: staging
+    timeout-minutes: 30
+    env:
+      DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+      STAGING_URL: ${{ vars.STAGING_URL }}
+      EVENT: ${{ github.event_name }}
+      INPUT_ACTION: ${{ inputs.action }}
+      INPUT_TAG: ${{ inputs.tag }}
+      RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: План выпуска
+        id: plan
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = workflow_run ]; then
+            ACTION=deploy; TAG="sha-$RUN_SHA"
+          else
+            ACTION="$INPUT_ACTION"; TAG="$INPUT_TAG"
+            if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+              echo "::error::Ручной запуск разрешён только из ветки main (запуск из $GITHUB_REF)"; exit 1
+            fi
+          fi
+          if [ "$ACTION" = deploy ] || [ -n "$TAG" ]; then
+            [[ "$TAG" =~ ^sha-[0-9a-f]{40}$ ]] || { echo "::error::Неверный формат тега: '$TAG' (нужен sha-<40 символов hex>)"; exit 1; }
+          fi
+          echo "action=$ACTION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "sha=${TAG#sha-}" >> "$GITHUB_OUTPUT"
+          echo "Действие: $ACTION, тег: ${TAG:-предыдущая подтверждённая версия}"
+
+      - name: Инструменты выпуска (из коммита workflow)
+        uses: actions/checkout@v4
+
+      - name: Пакет конфигурации выпуска (из коммита развёртываемого тега)
+        if: steps.plan.outputs.action == 'deploy'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.plan.outputs.sha }}
+          path: bundle
+          fetch-depth: 0
+
+      - name: Доступ к серверу (отдельная учётная запись, ограниченный ключ)
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          for name in DEPLOY_HOST DEPLOY_USER STAGING_URL KNOWN_HOSTS KEY; do
+            [ -n "${!name}" ] || { echo "::error::Не задана переменная или секрет: $name"; exit 1; }
+          done
+          DIR="$(mktemp -d)"
+          printf '%s\n' "$KEY" > "$DIR/id"; chmod 600 "$DIR/id"
+          printf '%s\n' "$KNOWN_HOSTS" > "$DIR/known_hosts"
+          echo "CI_SSH_DIR=$DIR" >> "$GITHUB_ENV"
+
+      - name: Развернуть (образ из registry, без сборки на сервере)
+        id: deploy
+        if: steps.plan.outputs.action == 'deploy'
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          OUT="$(tar -czf - -C bundle compose.yaml docker release | bash release/ci_ssh.sh "receive-bundle $TAG")"
+          echo "$OUT"
+          ID="$(printf '%s\n' "$OUT" | sed -n 's/^RELEASE_ID=//p')"
+          [ -n "$ID" ] || { echo "::error::Сервер не вернул идентификатор выпуска"; exit 1; }
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$REGISTRY_TOKEN" | bash release/ci_ssh.sh "deploy $ID $GITHUB_ACTOR"
+
+      - name: Вернуть версию
+        id: rollback
+        if: steps.plan.outputs.action == 'rollback'
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -n "$TAG" ]; then ARGS="--tag $TAG"; else ARGS="--previous"; fi
+          OUT="$(bash release/ci_ssh.sh "rollback $ARGS")"
+          echo "$OUT"
+          LINE="$(printf '%s\n' "$OUT" | grep '^ROLLED_BACK_TO=' | tail -n1)"
+          [ -n "$LINE" ] || { echo "::error::Возврат не выполнен"; exit 1; }
+          echo "id=$(echo "$LINE" | sed 's/^ROLLED_BACK_TO=\([^ ]*\) .*/\1/')" >> "$GITHUB_OUTPUT"
+          echo "tag=$(echo "$LINE" | sed 's/.*TAG=//')" >> "$GITHUB_OUTPUT"
+
+      - name: Проверка контейнеров и образа
+        id: verify
+        env:
+          RELEASE_ID: ${{ steps.deploy.outputs.id || steps.rollback.outputs.id }}
+        run: bash release/ci_ssh.sh "verify $RELEASE_ID"
+
+      - name: Проверка релиза (/health, /version, основной сценарий)
+        id: smoke
+        env:
+          EXPECTED: ${{ steps.deploy.outputs.id && steps.plan.outputs.tag || steps.rollback.outputs.tag }}
+        run: |
+          set +e
+          python3 release/smoke_test.py --base-url "$STAGING_URL" --expect-version "$EXPECTED"
+          STATUS=$?
+          bash release/ci_ssh.sh "cleanup-smoke"
+          exit $STATUS
+
+      - name: Подтвердить выпуск (только после успешных проверок)
+        env:
+          RELEASE_ID: ${{ steps.deploy.outputs.id || steps.rollback.outputs.id }}
+        run: bash release/ci_ssh.sh "confirm $RELEASE_ID"
+
+      - name: Автоматический возврат на последнюю подтверждённую версию
+        if: failure() && steps.deploy.outcome == 'success'
+        run: |
+          echo "::error::Проверка релиза не пройдена: выпуск отклонён, возвращаю подтверждённую версию"
+          bash release/ci_ssh.sh "rollback --current"
+
+      - name: Убрать SSH-ключ
+        if: always()
+        run: '[ -z "${CI_SSH_DIR:-}" ] || rm -rf "$CI_SSH_DIR"'
+
+      - name: Сводка
+        if: always()
+        env:
+          ACTION: ${{ steps.plan.outputs.action }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          RESULT: ${{ job.status }}
+        run: |
+          {
+            echo "### Выпуск в staging"
+            echo "- действие: \`$ACTION\`, тег: \`${TAG:-предыдущая версия}\`"
+            echo "- результат: **$RESULT**"
+            if [ "$RESULT" = success ]; then echo "- выпуск принят после проверки в целевой среде"; else echo "- выпуск НЕ принят"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
