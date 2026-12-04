@@ -17,7 +17,7 @@
 
 ```bash
 # 1. Клонируйте репозиторий и перейдите в него
-git clone https://github.com/Skilzarik/DevOps-2026-1.git
+git clone https://github.com/Rom4nRoot/DevOps-2026-1.git
 cd music-store
 
 # 2. Перейдите в директорию backend
@@ -231,7 +231,7 @@ sudo systemctl restart postgresql
 sudo apt install -y python3-venv git libpq5
 sudo adduser --system --group --home /opt/myapp --shell /usr/sbin/nologin appsvc
 sudo mkdir -p /etc/myapp && sudo chown root:appsvc /etc/myapp && sudo chmod 750 /etc/myapp
-sudo git clone https://github.com/Skilzarik/DevOps-2026-1.git /opt/myapp
+sudo git clone https://github.com/Rom4nRoot/DevOps-2026-1.git /opt/myapp
 sudo python3 -m venv /opt/myapp/venv
 sudo /opt/myapp/venv/bin/pip install -r /opt/myapp/backend/requirements.txt
 sudo chown -R root:appsvc /opt/myapp && sudo chmod -R u=rwX,g=rX,o= /opt/myapp

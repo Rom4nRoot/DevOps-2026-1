@@ -103,7 +103,7 @@ container-restore-new: ## Восстановить БД в НОВЫЙ volume: ma
 
 # ---------- Лаб. 5: команды, которые выполняет CI (те же, что и локально) ----------
 GIT_SHA ?= $(shell git rev-parse HEAD 2>/dev/null)
-REPO_URL ?= https://github.com/Skilzarik/DevOps-2026-1
+REPO_URL ?= https://github.com/$(if $(GITHUB_REPOSITORY),$(GITHUB_REPOSITORY),Rom4nRoot/DevOps-2026-1)
 APP_VERSION ?= dev
 GITLEAKS_IMAGE ?= zricethezav/gitleaks:v8.21.2
 TRIVY_IMAGE ?= aquasec/trivy:0.58.1
