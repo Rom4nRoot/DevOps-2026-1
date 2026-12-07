@@ -20,3 +20,5 @@ docker/*
 .trivyignore
 CONTRIBUTING.md
 release/*
+infra/*
+scripts/check_infra_policy.py

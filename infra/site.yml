@@ -1,0 +1,11 @@
+---
+- name: Приведение узлов к требуемому состоянию
+  hosts: music_store
+  become: true
+  gather_facts: true
+  roles:
+    - role: base
+    - role: docker
+    - role: firewall
+    - role: release_host
+    - role: verify

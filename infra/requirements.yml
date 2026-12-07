@@ -1,0 +1,7 @@
+---
+# Коллекции Ansible (диапазоны). Точные версии: requirements.lock.yml (make infra-lock).
+collections:
+  - name: community.general
+    version: ">=9.5.0"
+  - name: ansible.posix
+    version: ">=1.5.4"

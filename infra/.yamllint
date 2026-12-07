@@ -1,0 +1,14 @@
+---
+extends: default
+ignore: |
+  **/vault.yml
+  venv/
+  collections/
+rules:
+  line-length:
+    max: 200
+  truthy:
+    allowed-values: ["true", "false"]
+  comments:
+    min-spaces-from-content: 1
+  document-start: enable

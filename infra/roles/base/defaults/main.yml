@@ -1,0 +1,18 @@
+---
+# Общие параметры роли base (уровень "общие"); окружения и узлы переопределяют их в inventories/.
+base_hostname: "{{ inventory_hostname }}"
+base_packages:
+  - ca-certificates
+  - curl
+  - git
+  - gnupg
+  - openssl
+  - python3
+  - sudo
+  - util-linux
+base_apt_cache_valid_time: 3600
+# Пользователи: name, groups, public_keys, sudo_nopasswd, password_lock
+base_users: []
+# Пустой список означает, что AllowUsers не ограничивается
+base_sshd_allow_users: []
+base_sshd_max_auth_tries: 3

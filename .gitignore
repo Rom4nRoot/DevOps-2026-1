@@ -59,3 +59,8 @@ mutants/
 image.tar
 ci-summary.md
 ci-publish-summary.md
+
+# Лаб. 7: окружение Ansible
+infra/venv/
+infra/collections/
+*.retry

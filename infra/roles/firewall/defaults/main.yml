@@ -1,0 +1,7 @@
+---
+firewall_default_incoming: deny
+firewall_default_outgoing: allow
+# Список правил: port, proto, from, comment. Лишних портов здесь быть не должно (политика проверяется в CI).
+firewall_rules: []
+# true удаляет все правила ufw и применяет заново (для возврата вручную добавленных правил к требуемому состоянию)
+firewall_reset: false

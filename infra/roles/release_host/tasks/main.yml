@@ -1,0 +1,79 @@
+---
+- name: Проверка обязательных параметров
+  ansible.builtin.assert:
+    that:
+      - release_host_pipeline_public_key | length > 0
+      - "'REPLACE_ME' not in release_host_pipeline_public_key"
+    fail_msg: Задайте release_host_pipeline_public_key (открытый ключ pipeline развёртывания)
+    quiet: true
+  tags: [release_host]
+
+- name: Учётная запись deploy (без пароля, без sudo)
+  ansible.builtin.user:
+    name: "{{ release_host_user }}"
+    groups: [docker]
+    append: true
+    shell: /bin/bash
+    password_lock: true
+    create_home: true
+    state: present
+  tags: [release_host]
+
+- name: Каталоги выпуска и права на них
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: "{{ release_host_base_dir }}", owner: "{{ release_host_user }}", group: "{{ release_host_user }}", mode: "0750"}
+    - {path: "{{ release_host_base_dir }}/bin", owner: root, group: root, mode: "0755"}
+    - {path: "{{ release_host_base_dir }}/shared", owner: "{{ release_host_user }}", group: "{{ release_host_user }}", mode: "0750"}
+    - {path: "{{ release_host_base_dir }}/releases", owner: "{{ release_host_user }}", group: "{{ release_host_user }}", mode: "0750"}
+    - {path: "{{ release_host_base_dir }}/state", owner: "{{ release_host_user }}", group: "{{ release_host_user }}", mode: "0750"}
+    - {path: "{{ release_host_base_dir }}/backups", owner: "{{ release_host_user }}", group: "{{ release_host_user }}", mode: "0750"}
+  loop_control:
+    label: "{{ item.path }}"
+  tags: [release_host]
+
+- name: Скрипты выпуска (принадлежат root, deploy изменить их не может)
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../release/{{ item }}"
+    dest: "{{ release_host_base_dir }}/bin/{{ item }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - release.sh
+    - release-entry.sh
+  tags: [release_host]
+
+- name: Каталог .ssh пользователя deploy (принадлежит root)
+  ansible.builtin.file:
+    path: "/home/{{ release_host_user }}/.ssh"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  tags: [release_host]
+
+- name: SSH-ключ pipeline с принудительной командой
+  ansible.builtin.template:
+    src: authorized_keys.j2
+    dest: "/home/{{ release_host_user }}/.ssh/authorized_keys"
+    owner: root
+    group: root
+    mode: "0644"
+  tags: [release_host]
+
+- name: Настройки окружения выпуска из зашифрованного хранилища
+  ansible.builtin.template:
+    src: env.release.j2
+    dest: "{{ release_host_base_dir }}/shared/.env.release"
+    owner: "{{ release_host_user }}"
+    group: "{{ release_host_user }}"
+    mode: "0600"
+  no_log: true
+  diff: false
+  tags: [release_host]

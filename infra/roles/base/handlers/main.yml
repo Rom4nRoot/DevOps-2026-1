@@ -1,0 +1,5 @@
+---
+- name: Перезагрузить sshd
+  ansible.builtin.service:
+    name: ssh
+    state: reloaded

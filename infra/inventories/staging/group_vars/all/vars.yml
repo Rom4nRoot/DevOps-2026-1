@@ -1,0 +1,30 @@
+---
+# Параметры окружения staging (уровень "окружения"). Секретов здесь нет: они в vault.yml (зашифрован).
+env_name: staging
+app_image_repo: ghcr.io/rom4nroot/music-store
+app_http_port: 8080
+verify_require_app: false
+
+base_users:
+  - name: ansible
+    sudo_nopasswd: true
+    password_lock: true
+    public_keys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAreMJs8bV9RQG8mXWyXd8fq+xWTIhjs1XDHRSbhI8gC
+  - name: aurora
+    groups: [sudo]
+    public_keys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBzFQ/9QvQiu3+G7L8ivyGogeemras4jRCaF+CjbCmm+
+base_sshd_allow_users: [ansible, aurora, deploy]
+
+release_host_pipeline_public_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDggIa4i9zc9bd41I0u2FeT6eY1Ouwf0XnSwJC7kljHN
+
+firewall_rules:
+  - {port: 22, proto: tcp, from: 192.168.56.0/24, comment: "SSH из сети администрирования"}
+  - {port: 8080, proto: tcp, from: 192.168.56.0/24, comment: "Приложение (nginx)"}
+
+# Секреты берутся из vault.yml
+release_host_postgres_password: "{{ vault_postgres_password }}"
+release_host_app_db_password: "{{ vault_app_db_password }}"
+release_host_migrator_db_password: "{{ vault_migrator_db_password }}"
+release_host_secret_key: "{{ vault_app_secret_key }}"

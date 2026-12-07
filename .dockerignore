@@ -41,3 +41,6 @@ ci
 image.tar
 ci-summary.md
 ci-publish-summary.md
+
+# Лаб. 7: инфраструктурный код не нужен образу
+infra

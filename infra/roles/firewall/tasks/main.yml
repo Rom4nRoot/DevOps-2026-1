@@ -1,0 +1,42 @@
+---
+- name: Пакет ufw
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  tags: [firewall]
+
+- name: Сброс правил ufw (только по запросу firewall_reset)
+  community.general.ufw:
+    state: reset
+  when: firewall_reset | bool
+  tags: [firewall]
+
+- name: Политики ufw по умолчанию
+  community.general.ufw:
+    direction: "{{ item.direction }}"
+    policy: "{{ item.policy }}"
+  loop:
+    - {direction: incoming, policy: "{{ firewall_default_incoming }}"}
+    - {direction: outgoing, policy: "{{ firewall_default_outgoing }}"}
+  loop_control:
+    label: "{{ item.direction }}: {{ item.policy }}"
+  tags: [firewall]
+
+- name: Разрешающие правила ufw (SSH раньше включения файрвола)
+  community.general.ufw:
+    rule: allow
+    port: "{{ item.port | string }}"
+    proto: "{{ item.proto | default('tcp') }}"
+    from_ip: "{{ item.from | default('any') }}"
+    comment: "{{ item.comment | default(omit) }}"
+  loop: "{{ firewall_rules }}"
+  loop_control:
+    label: "{{ item.port }}/{{ item.proto | default('tcp') }} из {{ item.from | default('any') }}"
+  tags: [firewall]
+
+- name: Включение ufw
+  community.general.ufw:
+    state: enabled
+  tags: [firewall]

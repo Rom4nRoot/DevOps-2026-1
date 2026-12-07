@@ -1,0 +1,10 @@
+# Управляется Ansible (роль base). Ручные изменения будут перезаписаны.
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+X11Forwarding no
+MaxAuthTries {{ base_sshd_max_auth_tries }}
+{% if base_sshd_allow_users | length > 0 %}
+AllowUsers {{ base_sshd_allow_users | join(' ') }}
+{% endif %}

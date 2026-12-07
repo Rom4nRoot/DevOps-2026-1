@@ -1,0 +1,72 @@
+---
+- name: Проверка обязательных параметров
+  ansible.builtin.assert:
+    that:
+      - base_users | length > 0
+      - base_users | selectattr('public_keys', 'defined') | map(attribute='public_keys') | flatten | length > 0
+      - "'REPLACE_ME' not in (base_users | to_json)"
+    fail_msg: >-
+      Задайте base_users с настоящими открытыми SSH-ключами. Без них отключение входа по паролю
+      заблокирует доступ к машине.
+    quiet: true
+  tags: [base]
+
+- name: Имя узла
+  ansible.builtin.hostname:
+    name: "{{ base_hostname }}"
+  tags: [base]
+
+- name: Базовые пакеты
+  ansible.builtin.apt:
+    name: "{{ base_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: "{{ base_apt_cache_valid_time }}"
+  tags: [base]
+
+- name: Пользователи
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    groups: "{{ item.groups | default([]) }}"
+    append: true
+    shell: /bin/bash
+    password_lock: "{{ item.password_lock | default(omit) }}"
+    state: present
+  loop: "{{ base_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+  tags: [base]
+
+- name: Открытые SSH-ключи пользователей
+  ansible.posix.authorized_key:
+    user: "{{ item.0.name }}"
+    key: "{{ item.1 }}"
+    state: present
+  loop: "{{ base_users | subelements('public_keys', skip_missing=true) }}"
+  loop_control:
+    label: "{{ item.0.name }}"
+  tags: [base]
+
+- name: Sudo без пароля для служебных пользователей
+  ansible.builtin.template:
+    src: sudoers.j2
+    dest: "/etc/sudoers.d/90-{{ item.name }}"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+  loop: "{{ base_users | selectattr('sudo_nopasswd', 'defined') | selectattr('sudo_nopasswd') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  tags: [base]
+
+- name: Усиление настроек SSH
+  ansible.builtin.template:
+    src: sshd_hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/10-hardening.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Перезагрузить sshd
+  tags: [base]

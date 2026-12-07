@@ -1,0 +1,106 @@
+# Инфраструктура как код (Лаб. 7). Критический файл приёмки (CODEOWNERS).
+# Pull Request: проверка кода (yamllint, ansible-lint, синтаксис, политика) в Docker-in-Docker.
+# Слияние в main (изменения infra/ или release/) и ручной запуск: показать изменения, применить,
+# убедиться в идемпотентности и проверить состояние. Для production нужно подтверждение окружения.
+name: Infra
+
+on:
+  pull_request:
+    paths: ["infra/**", "release/**", ".github/workflows/infra.yml"]
+  push:
+    branches: [main]
+    paths: ["infra/**", "release/**"]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Окружение
+        type: choice
+        options: [staging, production]
+        default: staging
+      mode:
+        description: "check: только показать изменения; apply: применить"
+        type: choice
+        options: [check, apply]
+        default: check
+
+# Одновременно меняется только одно окружение
+concurrency:
+  group: infra-${{ inputs.environment || 'staging' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  infra-lint:
+    name: infra-lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/ci-env
+      - run: bash ci/run.sh make infra-deps
+      - name: Проверка кода инфраструктуры (yamllint, ansible-lint, синтаксис, политика)
+        run: bash ci/run.sh make infra-lint
+
+  infra-apply:
+    name: infra-apply
+    needs: infra-lint
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    # Исполнитель в сети узлов; окружение защищено правилами GitHub (ветка main, рецензенты для production)
+    runs-on: [self-hosted, staging]
+    environment: ${{ inputs.environment || 'staging' }}
+    timeout-minutes: 45
+    env:
+      INFRA_ENV: ${{ inputs.environment || 'staging' }}
+      MODE: ${{ inputs.mode || 'apply' }}
+      ANSIBLE_VAULT_PASSWORD: ${{ (inputs.environment == 'production' && secrets.ANSIBLE_VAULT_PASSWORD_PRODUCTION) || secrets.ANSIBLE_VAULT_PASSWORD_STAGING }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Доступ к узлу (отдельная учётная запись ansible)
+        env:
+          KEY: ${{ secrets.INFRA_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.INFRA_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          for name in KEY KNOWN_HOSTS ANSIBLE_VAULT_PASSWORD; do
+            [ -n "${!name}" ] || { echo "::error::Не задан секрет или переменная: $name"; exit 1; }
+          done
+          DIR="$(mktemp -d)"
+          printf '%s\n' "$KEY" > "$DIR/id"; chmod 600 "$DIR/id"
+          printf '%s\n' "$KNOWN_HOSTS" > "$DIR/known_hosts"
+          echo "INFRA_TMP=$DIR" >> "$GITHUB_ENV"
+          echo "ANSIBLE_PRIVATE_KEY_FILE=$DIR/id" >> "$GITHUB_ENV"
+          echo "ANSIBLE_SSH_ARGS=-o ControlMaster=auto -o ControlPersist=60s -o UserKnownHostsFile=$DIR/known_hosts -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes" >> "$GITHUB_ENV"
+
+      - name: Ansible и коллекции (версии из lock-файлов)
+        run: make infra-deps
+
+      - name: Что изменится (проверка без изменений, --check --diff)
+        run: make infra-check
+
+      - name: Привести узел к требуемому состоянию
+        if: env.MODE == 'apply'
+        run: make infra-apply
+
+      - name: Повторный запуск не должен ничего менять
+        if: env.MODE == 'apply'
+        run: make infra-idempotence
+
+      - name: Проверка доступности и безопасности после настройки
+        run: make infra-verify
+
+      - name: Убрать ключ и временные файлы
+        if: always()
+        run: '[ -z "${INFRA_TMP:-}" ] || rm -rf "$INFRA_TMP"'
+
+      - name: Сводка
+        if: always()
+        env:
+          RESULT: ${{ job.status }}
+        run: |
+          {
+            echo "### Инфраструктура: $INFRA_ENV"
+            echo "- режим: \`$MODE\`, результат: **$RESULT**"
+          } >> "$GITHUB_STEP_SUMMARY"

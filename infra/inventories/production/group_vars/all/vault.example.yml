@@ -1,0 +1,7 @@
+---
+# Образец зашифрованного файла vault.yml. Настоящие значения создаёт `make infra-vault-init ENV=production`
+# (случайные пароли, шифрование ansible-vault). В репозитории хранится только зашифрованный vault.yml.
+vault_postgres_password: CHANGE_ME
+vault_app_db_password: CHANGE_ME
+vault_migrator_db_password: CHANGE_ME
+vault_app_secret_key: CHANGE_ME

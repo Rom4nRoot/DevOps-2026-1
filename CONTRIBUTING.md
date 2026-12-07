@@ -79,6 +79,26 @@ Pull Request можно создавать только при зелёном `m
 
 ---
 
+## 2б. Инфраструктурный код (Лаб. 7)
+
+Каталог `infra/` (Ansible). Описание: [docs/INFRA.md](docs/INFRA.md). Проверяется `make infra-lint` и `make policy`.
+
+**Требования:**
+
+- секреты только в зашифрованном `vault.yml` (ansible-vault); пароль хранилища, ключи и токены в репозиторий не попадают;
+- только необходимые порты: правила файрвола перечислены в `inventories/*/group_vars/all/vars.yml`, каждое с ограничением источника;
+- минимальные права: вход root и по паролю запрещён, работа под root запрещена, секретные файлы с правами 0600;
+- команды `shell`, `command`, `raw`, `script` допускаются только с комментарием `# justified:` и `changed_when`;
+  изменения делаются модулями Ansible;
+- повторяемость: версии Ansible и коллекций зафиксированы (`make infra-lock`), повторный запуск ничего не меняет
+  (`make infra-idempotence`), исключения `ansible-lint` запрещены без обоснования.
+
+**Критические файлы приёмки:** `infra/roles/`, шаблоны, `infra/inventories/` (включая `vault.yml`),
+`infra/ansible.cfg`, `infra/.ansible-lint`, `scripts/check_infra_policy.py`, `.github/workflows/infra.yml`.
+Их изменения согласует другой участник (CODEOWNERS).
+
+---
+
 ## 3. Стиль коммитов
 
 Используется стандарт **Conventional Commits**:
