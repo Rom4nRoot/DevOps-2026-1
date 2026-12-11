@@ -161,7 +161,8 @@ observe-down: ## Остановить приложение и мониторин
         infra-idempotence infra-vault-init infra-vault-edit infra-vault-view
 INFRA := infra
 INFRA_ENV ?= staging
-INFRA_PLAY = cd $(INFRA) && INFRA_ENV=$(INFRA_ENV) venv/bin/ansible-playbook -i inventories/$(INFRA_ENV)/hosts.yml
+INFRA_VAULT := --vault-password-file scripts/vault_pass.sh
+INFRA_PLAY = cd $(INFRA) && INFRA_ENV=$(INFRA_ENV) venv/bin/ansible-playbook $(INFRA_VAULT) -i inventories/$(INFRA_ENV)/hosts.yml
 
 infra-lock: ## Зафиксировать версии Ansible и коллекций (infra/requirements*.txt, *.lock.yml)
 	PYTHON=$(PYTHON) bash $(INFRA)/scripts/lock.sh
@@ -197,7 +198,7 @@ infra-vault-init: ## Создать зашифрованные секреты о
 	INFRA_ENV=$(INFRA_ENV) bash $(INFRA)/scripts/vault_init.sh $(INFRA_ENV)
 
 infra-vault-edit: ## Изменить зашифрованные секреты окружения
-	cd $(INFRA) && INFRA_ENV=$(INFRA_ENV) venv/bin/ansible-vault edit inventories/$(INFRA_ENV)/group_vars/all/vault.yml
+	cd $(INFRA) && INFRA_ENV=$(INFRA_ENV) venv/bin/ansible-vault edit $(INFRA_VAULT) inventories/$(INFRA_ENV)/group_vars/all/vault.yml
 
 infra-vault-view: ## Показать зашифрованные секреты окружения
-	cd $(INFRA) && INFRA_ENV=$(INFRA_ENV) venv/bin/ansible-vault view inventories/$(INFRA_ENV)/group_vars/all/vault.yml
+	cd $(INFRA) && INFRA_ENV=$(INFRA_ENV) venv/bin/ansible-vault view $(INFRA_VAULT) inventories/$(INFRA_ENV)/group_vars/all/vault.yml
