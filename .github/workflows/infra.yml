@@ -70,6 +70,7 @@ jobs:
           DIR="$(mktemp -d)"
           printf '%s\n' "$KEY" > "$DIR/id"; chmod 600 "$DIR/id"
           printf '%s\n' "$KNOWN_HOSTS" > "$DIR/known_hosts"
+          echo "ANSIBLE_CONFIG=$GITHUB_WORKSPACE/infra/ansible.cfg" >> "$GITHUB_ENV"
           echo "INFRA_TMP=$DIR" >> "$GITHUB_ENV"
           echo "ANSIBLE_PRIVATE_KEY_FILE=$DIR/id" >> "$GITHUB_ENV"
           echo "ANSIBLE_SSH_ARGS=-o ControlMaster=auto -o ControlPersist=60s -o UserKnownHostsFile=$DIR/known_hosts -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes" >> "$GITHUB_ENV"
