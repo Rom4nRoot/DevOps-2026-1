@@ -64,6 +64,7 @@
 
             <section class="card">
                 <h3>Каталог дисков</h3>
+                <label><input type="checkbox" id="discs-in-stock" onchange="loadDiscs()"> Только в наличии</label>
                     <form id="add-disc-form" onsubmit="addDisc(event)" class="inline-form">
                         <input type="text" id="disc-title" placeholder="Название диска" required>
                         <select id="disc-musician" required>

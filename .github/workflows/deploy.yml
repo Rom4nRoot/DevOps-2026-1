@@ -96,6 +96,11 @@ jobs:
           printf '%s\n' "$KNOWN_HOSTS" > "$DIR/known_hosts"
           echo "CI_SSH_DIR=$DIR" >> "$GITHUB_ENV"
 
+      - name: Снимок состояния до выпуска
+        run: |
+          mkdir -p release-state
+          python3 release/snapshot.py --base-url "$STAGING_URL" > release-state/before.json
+
       - name: Развернуть (образ из registry, без сборки на сервере)
         id: deploy
         if: steps.plan.outputs.action == 'deploy'
@@ -136,9 +141,12 @@ jobs:
         id: smoke
         env:
           EXPECTED: ${{ steps.deploy.outputs.id && steps.plan.outputs.tag || steps.rollback.outputs.tag }}
+          DEPLOY_ID: ${{ steps.deploy.outputs.id }}
         run: |
           set +e
-          python3 release/smoke_test.py --base-url "$STAGING_URL" --expect-version "$EXPECTED"
+          FLAGS=()
+          if [ -n "$DEPLOY_ID" ] && [ -f bundle/docker/observability/compose.yaml ]; then FLAGS+=(--check-in-stock); fi
+          python3 release/smoke_test.py --base-url "$STAGING_URL" --expect-version "$EXPECTED" "${FLAGS[@]}"
           STATUS=$?
           bash release/ci_ssh.sh "cleanup-smoke"
           exit $STATUS
@@ -153,6 +161,18 @@ jobs:
         run: |
           echo "::error::Проверка релиза не пройдена: выпуск отклонён, возвращаю подтверждённую версию"
           bash release/ci_ssh.sh "rollback --current"
+
+      - name: Снимок состояния после выпуска или возврата
+        if: always() && (steps.deploy.outputs.id != '' || steps.rollback.outputs.id != '')
+        run: python3 release/snapshot.py --base-url "$STAGING_URL" > release-state/after.json
+
+      - name: Сохранить снимки состояния
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-state
+          path: release-state/
+          if-no-files-found: ignore
 
       - name: Убрать SSH-ключ
         if: always()

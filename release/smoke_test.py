@@ -53,7 +53,7 @@ def expect(step, response, status):
     return payload, headers
 
 
-def run(base, expected_version):
+def run(base, expected_version, check_in_stock=False):
     stamp = f"{int(time.time())}-{secrets.token_hex(3)}"
     results = []
 
@@ -107,6 +107,20 @@ def run(base, expected_version):
     expect("продажа сверх остатка", call(
         base, "POST", "/sales/", {"disc_id": disc["id"], "quantity": 5}, token), 400)
     done("продажа сверх остатка отклоняется")
+
+    if check_in_stock:
+        empty, _ = expect("создание диска с нулевым остатком", call(
+            base, "POST", "/discs/",
+            {"title": f"smoke-empty-{stamp}", "musician_id": musician["id"], "price": 9.99, "stock": 0},
+            token), 201)
+        filtered, _ = expect("фильтр каталога", call(base, "GET", "/discs/?in_stock=true", token=token), 200)
+        all_discs, _ = expect("каталог без фильтра", call(base, "GET", "/discs/", token=token), 200)
+        available = {item["id"] for item in filtered}
+        if disc["id"] not in available or empty["id"] in available or any(item["stock"] <= 0 for item in filtered):
+            raise SmokeError("фильтр каталога возвращает неверный остаток")
+        if empty["id"] not in {item["id"] for item in all_discs}:
+            raise SmokeError("каталог без фильтра потерял диск с нулевым остатком")
+        done("фильтр каталога скрывает диски с нулевым остатком")
     return len(results)
 
 
@@ -114,11 +128,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--base-url", required=True)
     parser.add_argument("--expect-version", required=True)
+    parser.add_argument("--check-in-stock", action="store_true", help="проверить фильтр каталога ЛР № 8")
     args = parser.parse_args()
     base = args.base_url.rstrip("/")
     print(f"Смок-тест релиза: {base}, ожидаемая версия {args.expect_version}")
     try:
-        count = run(base, args.expect_version)
+        count = run(base, args.expect_version, args.check_in_stock)
     except SmokeError as error:
         print(f"  [FAIL] {error}")
         print("СМОК-ТЕСТ НЕ ПРОЙДЕН: выпуск не принимается")

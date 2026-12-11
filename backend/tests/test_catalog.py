@@ -103,6 +103,26 @@ def test_disc_with_unknown_musician_rejected(client, admin_headers):
     assert "Musician not found" in resp.json()["detail"]
 
 
+def test_discs_in_stock_filter(client, admin_headers, seller_headers, disc, musician):
+    response = client.post(
+        "/discs/",
+        json={"title": "Out of stock", "musician_id": musician["id"], "price": 10, "stock": 0},
+        headers=admin_headers,
+    )
+    assert response.status_code == 201
+    empty_id = response.json()["id"]
+
+    for url in ("/discs/", "/discs/?in_stock=false"):
+        response = client.get(url, headers=seller_headers)
+        assert response.status_code == 200
+        assert {item["id"] for item in response.json()} == {disc["id"], empty_id}
+
+    response = client.get("/discs/?in_stock=true", headers=seller_headers)
+    assert response.status_code == 200
+    assert [item["id"] for item in response.json()] == [disc["id"]]
+    assert client.get("/discs/?in_stock=invalid", headers=seller_headers).status_code == 422
+
+
 @pytest.mark.parametrize("price", [0, -5])
 def test_disc_price_must_be_positive_api(client, admin_headers, musician, price):
     resp = client.post(
