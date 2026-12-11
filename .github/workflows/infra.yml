@@ -70,6 +70,8 @@ jobs:
           DIR="$(mktemp -d)"
           printf '%s\n' "$KEY" > "$DIR/id"; chmod 600 "$DIR/id"
           printf '%s\n' "$KNOWN_HOSTS" > "$DIR/known_hosts"
+          printf '%s' "$ANSIBLE_VAULT_PASSWORD" > "$DIR/vault_pass"; chmod 600 "$DIR/vault_pass"
+          echo "ANSIBLE_VAULT_PASSWORD_FILE=$DIR/vault_pass" >> "$GITHUB_ENV"
           printf '%s\n' "$ANSIBLE_VAULT_PASSWORD" > "$DIR/vault_pass"; chmod 600 "$DIR/vault_pass"
           echo "ANSIBLE_VAULT_PASSWORD_FILE=$DIR/vault_pass" >> "$GITHUB_ENV"
           echo "ANSIBLE_CONFIG=$GITHUB_WORKSPACE/infra/ansible.cfg" >> "$GITHUB_ENV"
