@@ -161,7 +161,7 @@ observe-down: ## Остановить приложение и мониторин
         infra-idempotence infra-vault-init infra-vault-edit infra-vault-view
 INFRA := infra
 INFRA_ENV ?= staging
-INFRA_PLAY = cd $(INFRA) && INFRA_ENV=$(INFRA_ENV) venv/bin/ansible-playbook -i inventories/$(INFRA_ENV)/hosts.yml --vault-password-file scripts/vault_pass.sh --vault-password-file scripts/vault_pass.sh
+INFRA_PLAY = cd $(INFRA) && INFRA_ENV=$(INFRA_ENV) venv/bin/ansible-playbook -i inventories/$(INFRA_ENV)/hosts.yml --vault-password-file scripts/vault_pass.sh
 
 infra-lock: ## Зафиксировать версии Ansible и коллекций (infra/requirements*.txt, *.lock.yml)
 	PYTHON=$(PYTHON) bash $(INFRA)/scripts/lock.sh
