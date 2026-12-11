@@ -8,7 +8,8 @@ export INFRA_ENV="$ENV_NAME"
 OUT="$(mktemp)"
 trap 'rm -f "$OUT"' EXIT
 
-venv/bin/ansible-playbook -i "inventories/$ENV_NAME/hosts.yml" site.yml "${@:2}" | tee "$OUT"
+venv/bin/ansible-playbook --vault-password-file scripts/vault_pass.sh \
+  -i "inventories/$ENV_NAME/hosts.yml" site.yml "${@:2}" | tee "$OUT"
 
 venv/bin/python - "$OUT" <<'PY'
 import re
