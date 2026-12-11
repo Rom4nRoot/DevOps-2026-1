@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from .. import auth, models, schemas
 from ..database import get_db
+from ..observability import SALES
 
 router = APIRouter(prefix="/sales", tags=["sales"])
 
@@ -42,5 +43,6 @@ def create_sale(
 
     db.add(db_sale)
     db.commit()
+    SALES.inc()
     db.refresh(db_sale)
     return db_sale

@@ -64,3 +64,6 @@ ci-publish-summary.md
 infra/venv/
 infra/collections/
 *.retry
+
+# Лаб. 8: локальные настройки Grafana
+.env.observability

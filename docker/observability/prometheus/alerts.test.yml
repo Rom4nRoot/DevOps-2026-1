@@ -1,0 +1,42 @@
+rule_files: [alerts.yml]
+evaluation_interval: 5s
+
+tests:
+  - interval: 5s
+    input_series:
+      - series: 'music_store_database_ready{job="music-store",instance="app1:8000"}'
+        values: '1 0+0x7 1'
+      - series: 'music_store_database_ready{job="music-store",instance="app2:8000"}'
+        values: '1+0x9'
+      - series: 'probe_success{job="edge",instance="http://nginx:8080/health"}'
+        values: '1 0+0x7 1'
+      - series: 'up{job="edge",instance="http://nginx:8080/health"}'
+        values: '1+0x9'
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: MusicStoreDatabaseUnavailable
+        exp_alerts: []
+      - eval_time: 40s
+        alertname: MusicStoreDatabaseUnavailable
+        exp_alerts:
+          - exp_labels:
+              job: music-store
+              instance: app1:8000
+              severity: critical
+            exp_annotations:
+              summary: Экземпляр приложения не может обратиться к PostgreSQL
+      - eval_time: 40s
+        alertname: MusicStoreEdgeUnavailable
+        exp_alerts:
+          - exp_labels:
+              job: edge
+              instance: http://nginx:8080/health
+              severity: critical
+            exp_annotations:
+              summary: Проверка /health через Nginx не проходит
+      - eval_time: 45s
+        alertname: MusicStoreDatabaseUnavailable
+        exp_alerts: []
+      - eval_time: 45s
+        alertname: MusicStoreEdgeUnavailable
+        exp_alerts: []

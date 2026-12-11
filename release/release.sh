@@ -31,12 +31,20 @@ check_id() { [[ "${1:-}" =~ $ID_RE ]] || die "неверный идентифи�
 release_tag() { cat "$(rel_dir "$1")/TAG"; }
 release_repo() { grep -E '^IMAGE_REPO=' "$(rel_dir "$1")/env" | head -n1 | cut -d= -f2-; }
 
+observability_enabled() {
+  local dir; dir="$(rel_dir "$1")"
+  [ -f "$dir/docker/observability/compose.yaml" ] && [ -f "$dir/env" ] \
+    && grep -q '^GRAFANA_ADMIN_PASSWORD=.' "$dir/env"
+}
+
 # docker compose для конкретного выпуска (его пакет конфигурации и снимок настроек)
 compose_for() {
   local id="$1"; shift
   local dir; dir="$(rel_dir "$id")"
+  local files=(-f compose.yaml -f release/compose.release.yaml)
+  if observability_enabled "$id"; then files+=(-f docker/observability/compose.yaml); fi
   ( cd "$dir" && APP_VERSION="$(cat "$dir/TAG")" docker compose -p "$PROJECT" --env-file "$dir/env" \
-      -f compose.yaml -f release/compose.release.yaml "$@" )
+      "${files[@]}" "$@" )
 }
 
 # Настройки окружения хранятся отдельно от образа; перед выпуском проверяем, что все заданы
@@ -158,6 +166,21 @@ cmd_verify() {
   cid="$(compose_for "$id" ps -aq migrate | head -n1)"
   code="$(docker inspect -f '{{.State.ExitCode}}' "$cid" 2>/dev/null || echo '?')"
   if [ "$code" = 0 ]; then log "[ok]  migrate: миграции применены"; else log "[FAIL] migrate: код $code"; bad=1; fi
+  if observability_enabled "$id"; then
+    local metrics_ok=0
+    for _ in $(seq 1 30); do
+      if compose_for "$id" exec -T prometheus promtool query instant http://127.0.0.1:9090 \
+          '(count(up{job="music-store"} == 1) == bool 2) * scalar(probe_success{job="edge"})' 2>/dev/null \
+          | grep -F '=> 1 @' >/dev/null \
+        && compose_for "$id" exec -T grafana wget -q -O /dev/null http://127.0.0.1:3000/api/health; then
+        metrics_ok=1
+        break
+      fi
+      sleep 2
+    done
+    if [ "$metrics_ok" = 1 ]; then log "[ok]  Prometheus собирает метрики, Grafana отвечает"
+    else log "[FAIL] нет метрик приложения, успешной пробы Nginx или ответа Grafana"; bad=1; fi
+  fi
   return "$bad"
 }
 

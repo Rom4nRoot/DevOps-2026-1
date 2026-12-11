@@ -1,14 +1,17 @@
 import os
 import socket
+from contextlib import closing
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from sqlalchemy import text
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, Response
 
 from .database import SessionLocal
+from .observability import DATABASE_READY, ObserveRequests
 from .routes import discs, musicians, sales, users
 
 app = FastAPI(
@@ -31,12 +34,7 @@ app.include_router(sales.router)
 INSTANCE_ID = os.environ.get("INSTANCE_ID") or socket.gethostname()
 
 
-@app.middleware("http")
-async def add_instance_id_header(request, call_next):
-    """Показывает, какой экземпляр приложения обработал запрос (Лаб. 4)."""
-    response = await call_next(request)
-    response.headers["X-Instance-ID"] = INSTANCE_ID
-    return response
+app.add_middleware(ObserveRequests, instance_id=INSTANCE_ID)
 
 
 APP_VERSION = os.environ.get("APP_VERSION", "dev")
@@ -50,18 +48,28 @@ def version():
 
 
 @app.get("/health")
-def healthcheck():
-    db = SessionLocal()
+def healthcheck(request: Request):
     try:
-        db.execute(text("SELECT 1"))
-        return {"status": "ok", "database": "connected"}
-    except Exception as e:
+        with closing(SessionLocal()) as db:
+            db.execute(text("SELECT 1"))
+    except Exception:
+        DATABASE_READY.set(0)
+        request.state.failed_dependency = "database"
         return JSONResponse(
             status_code=503,
-            content={"status": "error", "database": "disconnected", "error": str(e)},
+            content={
+                "status": "error",
+                "database": "disconnected",
+                "error": "database is down",
+            },
         )
-    finally:
-        db.close()
+    DATABASE_READY.set(1)
+    return {"status": "ok", "database": "connected"}
+
+
+@app.get("/metrics", include_in_schema=False)
+def metrics():
+    return Response(generate_latest(), headers={"Content-Type": CONTENT_TYPE_LATEST})
 
 
 app.mount("/static", StaticFiles(directory="../frontend"), name="static")
