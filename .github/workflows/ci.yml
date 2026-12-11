@@ -147,6 +147,8 @@ jobs:
       - uses: ./.github/actions/ci-env
       - name: Контейнерная проверка окружения (compose, nginx, БД)
         run: bash ci/run.sh make container-check
+      - name: Сбор метрик, доступность Grafana и проверка правил оповещений
+        run: bash ci/run.sh make observe-up observe-check
 
   build:
     name: build

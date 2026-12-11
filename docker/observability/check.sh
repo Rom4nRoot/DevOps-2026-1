@@ -23,6 +23,7 @@ promtool check config /etc/prometheus/prometheus.yml
 promtool test rules /etc/prometheus/alerts.test.yml
 wait_signal 'count(up{job="music-store"} == 1) == bool 2'
 wait_signal 'count(music_store_database_ready{job="music-store"} == 1) == bool 2'
+wait_signal 'count(music_store_http_requests_total{route="/health",status="200"}) == bool 2'
 wait_signal 'count(music_store_sales_total{job="music-store"}) == bool 2'
 wait_signal 'probe_success{job="edge"}'
 wait_signal 'count(node_memory_MemAvailable_bytes{job="linux"}) == bool 1'

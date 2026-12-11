@@ -38,7 +38,7 @@ services:
       - --collector.meminfo
       - --collector.filesystem
     volumes:
-      - /:/host:ro,rslave
+      - /:/host:ro
     networks: [observability]
     read_only: true
     cap_drop: [ALL]
@@ -54,7 +54,8 @@ services:
     ports:
       - '127.0.0.1:${GRAFANA_PORT:-3000}:3000'
     volumes:
-      - ./docker/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./docker/observability/grafana/provisioning/datasources/prometheus.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
+      - ./docker/observability/grafana/provisioning/dashboards/music-store.yml:/etc/grafana/provisioning/dashboards/music-store.yml:ro
       - ./docker/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
     networks: [observability, observability_ui]
