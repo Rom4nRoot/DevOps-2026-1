@@ -82,6 +82,28 @@ switch_to() {
   compose_for "$1" up -d --remove-orphans
 }
 
+capture_failed_migration() {
+  local id="$1" expected_image="$2" cid details image status code report reason
+  cid="$(compose_for "$id" ps -aq migrate 2>/dev/null | head -n1)" || return 0
+  [ -n "$cid" ] || return 0
+  details="$(docker inspect -f '{{.Config.Image}} {{.State.Status}} {{.State.ExitCode}}' "$cid" 2>/dev/null)" || return 0
+  read -r image status code <<< "$details"
+  [[ "$image" = "$expected_image" && "$status" = exited && "$code" =~ ^[1-9][0-9]*$ ]] || return 0
+
+  # Откат пересоздаёт migrate. Сохраняем его журнал с правами 0600 до отката.
+  report="$(mktemp "$(rel_dir "$id")/migrate-XXXXXX.log")" || return 1
+  docker logs --tail 200 "$cid" > "$report" 2>&1 || return 1
+  log "migrate завершился с кодом $code. Журнал на сервере: $report"
+
+  # В GitHub Actions попадут только известные формулировки ошибок, без исходных строк журнала.
+  reason="$(grep -Eio -m1 \
+    -e 'password authentication failed|could not translate host name|connection refused|connection timed out|timeout expired' \
+    -e "permission denied|insufficientprivilege|must be owner|can't locate revision identified by" \
+    -e 'undefinedtable|duplicatetable|modulenotfounderror|validationerror' \
+    "$report" | head -n1 || true)"
+  if [ -n "$reason" ]; then log "migrate: $reason"; fi
+}
+
 backup_db() {
   local cur out; cur="$(state current)"
   [ -n "$cur" ] || { log "резервная копия пропущена: предыдущего выпуска нет"; return 0; }
@@ -137,7 +159,8 @@ cmd_deploy() {
   prev="$(state current)"
   if ! switch_to "$id" || ! wait_healthy "$id" "$HEALTH_TIMEOUT"; then
     log "новый выпуск не стал здоровым"
-    compose_for "$id" ps || true
+    compose_for "$id" ps -a || true
+    capture_failed_migration "$id" "$repo:$tag" || log "не удалось сохранить журнал migrate"
     echo failed > "$dir/STATUS"; history deploy-failed "$id"
     if [ -n "$prev" ]; then
       log "автоматический возврат на подтверждённый выпуск $prev"

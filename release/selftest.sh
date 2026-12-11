@@ -23,6 +23,10 @@ case "$1" in
   login) cat >/dev/null; exit "${FAKE_LOGIN_FAIL:-0}" ;;
   logout) exit 0 ;;
   ps) echo "NAMES IMAGE STATUS"; exit 0 ;;
+  logs)
+    [ "$(cat "$FAKE_DIR/running_tag")" = "${FAKE_MIGRATION_FAIL_TAG:-}" ] || exit 1
+    printf '%s\n' 'FATAL: password authentication failed for user "fixture-migrator"' 'fixture-private-value'
+    exit 0 ;;
   image)  # docker image inspect -f <шаблон> <образ>
     [ -z "${FAKE_NO_IMAGE:-}" ] || exit 1
     ref="${*: -1}"; echo "${ref##*:sha-}"; exit 0 ;;
@@ -30,6 +34,10 @@ case "$1" in
     cid="${*: -1}"
     if [[ "$args" == *".State.Health"* ]]; then
       if [ -n "${FAKE_UNHEALTHY:-}" ] && [ "$cid" = cid-app1 ]; then echo unhealthy; else echo healthy; fi
+    elif [[ "$args" == *".State.Status"* ]]; then
+      tag="$(cat "$FAKE_DIR/running_tag")"
+      if [ "$tag" = "${FAKE_MIGRATION_FAIL_TAG:-}" ]; then code=1; else code=0; fi
+      echo "ghcr.io/owner/music-store:$tag exited $code"
     elif [[ "$args" == *".Config.Image"* ]]; then echo "ghcr.io/owner/music-store:$(cat "$FAKE_DIR/running_tag")"
     elif [[ "$args" == *"Labels"* ]]; then t="$(cat "$FAKE_DIR/running_tag")"; echo "${t#sha-}"
     elif [[ "$args" == *"ExitCode"* ]]; then echo 0; fi
@@ -37,7 +45,9 @@ case "$1" in
   compose)
     case "$args" in
       *" pull "*) if [ -n "${FAKE_PULL_FAIL:-}" ]; then echo "manifest unknown" >&2; exit 1; fi; exit 0 ;;
-      *" up "*) echo "$APP_VERSION" > "$FAKE_DIR/running_tag"; exit 0 ;;
+      *" up "*)
+        echo "$APP_VERSION" > "$FAKE_DIR/running_tag"
+        [ "$APP_VERSION" != "${FAKE_MIGRATION_FAIL_TAG:-}" ]; exit $? ;;
       *" ps -q "*|*" ps -aq "*) echo "cid-${*: -1}"; exit 0 ;;
       *" ps"*) echo "fake ps"; exit 0 ;;
       *" exec "*) cat >/dev/null; echo "DUMP"; exit 0 ;;
@@ -92,6 +102,21 @@ write_env
 echo "== Неуспешный healthcheck: автоматический возврат"
 echo token | FAKE_UNHEALTHY=1 rel deploy "$ID_B" ci-user >/dev/null 2>"$WORK/err"; [ $? -ne 0 ] && ok "выпуск с нездоровым сервисом отклонён" || bad "нездоровый выпуск принят"
 [ "$(cat "$FAKE_DIR/running_tag")" = "$TAG_A" ] && [ "$(state current)" = "$ID_A" ] && ok "автоматически восстановлена подтверждённая версия" || bad "версия не восстановлена"
+
+echo "== Ошибка миграции: журнал сохраняется до отката"
+echo token | FAKE_MIGRATION_FAIL_TAG="$TAG_B" rel deploy "$ID_B" ci-user >"$WORK/migration-output" 2>&1
+code=$?
+reports=("$RELEASE_BASE/releases/$ID_B"/migrate-*.log)
+if [ "$code" -ne 0 ] && [ -f "${reports[0]}" ] && [ "$(stat -c '%a' "${reports[0]}")" = 600 ] \
+  && grep -q 'fixture-private-value' "${reports[0]}" \
+  && grep -q 'migrate: password authentication failed' "$WORK/migration-output" \
+  && ! grep -q 'fixture-migrator\|fixture-private-value' "$WORK/migration-output" \
+  && grep -q 'возврат выполнен' "$WORK/migration-output" \
+  && [ "$(cat "$FAKE_DIR/running_tag")" = "$TAG_A" ]; then
+  ok "журнал сохранён с правами 0600, в CI только тип ошибки, предыдущий выпуск восстановлен"
+else
+  bad "журнал не сохранён, в CI появились исходные данные или откат не выполнен"
+fi
 
 echo "== Выпуск, возврат на предыдущую версию"
 ID_C="$(new_release "$TAG_C")"
