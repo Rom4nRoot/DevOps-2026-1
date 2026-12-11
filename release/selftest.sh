@@ -45,6 +45,18 @@ case "$1" in
   compose)
     case "$args" in
       *" pull "*) if [ -n "${FAKE_PULL_FAIL:-}" ]; then echo "manifest unknown" >&2; exit 1; fi; exit 0 ;;
+      *" run "*)
+        if [ -n "${FAKE_DATABASE_UNREACHABLE:-}" ]; then echo "connection refused" >&2; exit 1; fi
+        if [ -n "${FAKE_DATABASE_REJECT_ALL:-}" ]; then echo "password authentication failed" >&2; exit 1; fi
+        expect_env=0
+        for arg in "$@"; do
+          if [ "$expect_env" = 1 ]; then env_file="$arg"; break; fi
+          if [ "$arg" = --env-file ]; then expect_env=1; fi
+        done
+        if [[ "$args" == *" -T migrate "* ]]; then credential=MIGRATOR_DB_PASSWORD=p3
+        else credential=APP_DB_PASSWORD=p2; fi
+        if grep -Fxq "$credential" "$env_file"; then exit 0; fi
+        echo "password authentication failed" >&2; exit 1 ;;
       *" up "*)
         echo "$APP_VERSION" > "$FAKE_DIR/running_tag"
         [ "$APP_VERSION" != "${FAKE_MIGRATION_FAIL_TAG:-}" ]; exit $? ;;
@@ -125,6 +137,39 @@ echo token | rel deploy "$ID_C" ci-user >/dev/null 2>&1 && rel confirm "$ID_C" >
 out="$(rel rollback --previous 2>&1)"; echo "$out" | grep -q "ROLLED_BACK_TO=$ID_A" && [ "$(cat "$FAKE_DIR/running_tag")" = "$TAG_A" ] && ok "ручной возврат восстановил версию A" || bad "возврат не выполнен"
 out="$(rel rollback --tag "$TAG_C" 2>&1)"; echo "$out" | grep -q "TAG=$TAG_C" && ok "возврат на конкретный тег" || bad "возврат на тег не выполнен"
 FAKE_NO_IMAGE=1 rel rollback --previous >/dev/null 2>"$WORK/err"; [ $? -ne 0 ] && grep -q "образа .* нет на сервере" "$WORK/err" && ok "возврат без образа отклонён понятной ошибкой" || bad "возврат без образа не обработан"
+
+echo "== Проверка паролей staging до переключения выпуска"
+ID_D="$(new_release "sha-$(printf 'd%.0s' $(seq 40))")"
+ID_E="$(new_release "sha-$(printf 'e%.0s' $(seq 40))")"
+sed -i 's/^MIGRATOR_DB_PASSWORD=.*/MIGRATOR_DB_PASSWORD=wrong-fixture/' "$RELEASE_BASE/shared/.env.release"
+printf '%s\n' 'RELEASE_RECOVER_CONFIRMED_DB_AUTH=1' >> "$RELEASE_BASE/shared/.env.release"
+FAKE_DATABASE_UNREACHABLE=1 rel deploy "$ID_D" ci-user <<< token > "$WORK/db-unreachable" 2>&1
+code=$?
+if [ "$code" -ne 0 ] && grep -q 'проверка учётных данных PostgreSQL не пройдена' "$WORK/db-unreachable" \
+  && ! grep -q 'учётные данные подтверждённого выпуска' "$WORK/db-unreachable" \
+  && [ "$(cat "$FAKE_DIR/running_tag")" = "$TAG_C" ]; then
+  ok "ошибка сети останавливает выпуск до переключения контейнеров"
+else
+  bad "ошибка сети обработана как неверный пароль или изменила текущий выпуск"
+fi
+FAKE_DATABASE_REJECT_ALL=1 rel deploy "$ID_D" ci-user <<< token > "$WORK/db-rejected" 2>&1
+code=$?
+if [ "$code" -ne 0 ] && grep -q 'с подтверждёнными учётными данными PostgreSQL также недоступен' "$WORK/db-rejected" \
+  && [ "$(cat "$FAKE_DIR/running_tag")" = "$TAG_C" ]; then
+  ok "если обе пары паролей отклонены, работающий выпуск остаётся запущен"
+else
+  bad "выпуск переключён с неподтверждёнными паролями"
+fi
+if rel deploy "$ID_E" ci-user <<< token > "$WORK/db-recovered" 2>&1 \
+  && grep -Fxq 'MIGRATOR_DB_PASSWORD=p3' "$RELEASE_BASE/releases/$ID_E/env" \
+  && grep -Fxq 'MIGRATOR_DB_PASSWORD=wrong-fixture' "$RELEASE_BASE/shared/.env.release" \
+  && grep -q 'обе роли PostgreSQL доступны' "$WORK/db-recovered" \
+  && [ "$(state current)" = "$ID_C" ]; then
+  ok "новый выпуск применился после проверки обеих ролей, настройки Vault и подтверждённый выпуск сохранены"
+else
+  cat "$WORK/db-recovered"
+  bad "ошибка восстановления паролей staging"
+fi
 
 echo "== Блокировка одновременных развёртываний"
 ( exec 9>"$RELEASE_BASE/state/deploy.lock"; flock 9; sleep 3 ) &
