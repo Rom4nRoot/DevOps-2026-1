@@ -81,7 +81,9 @@ def test_route_template_and_committed_sales_metrics(
     monkeypatch.setattr(logger, "propagate", True)
     assert client.get("/health").status_code == 200
     assert metric(client, "music_store_database_ready") == 1
-    restock = client.post(f"/discs/{disc['id']}/restock", json={"quantity": 1}, headers=admin_headers)
+    restock = client.post(
+        f"/discs/{disc['id']}/restock", json={"quantity": 1}, headers=admin_headers
+    )
     assert restock.status_code == 200
     assert (
         metric(
