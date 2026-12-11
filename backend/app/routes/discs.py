@@ -16,11 +16,14 @@ class RestockRequest(BaseModel):
 
 @router.get("/", response_model=List[schemas.DiscResponse])
 def read_discs(
+    in_stock: bool = False,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(auth.get_current_user),
 ):
-    discs = db.query(models.Disc).all()
-    return discs
+    discs = db.query(models.Disc)
+    if in_stock:
+        discs = discs.filter(models.Disc.stock > 0)
+    return discs.all()
 
 
 @router.post("/", response_model=schemas.DiscResponse, status_code=status.HTTP_201_CREATED)

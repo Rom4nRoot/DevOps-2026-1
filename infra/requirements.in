@@ -1,0 +1,5 @@
+# Прямые зависимости инфраструктурного кода. Точные версии фиксирует `make infra-lock`
+# (requirements.txt и requirements.lock.yml); руками эти файлы не править.
+ansible-core>=2.18,<2.21
+ansible-lint>=25.1
+yamllint>=1.35

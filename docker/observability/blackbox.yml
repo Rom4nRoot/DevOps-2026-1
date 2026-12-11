@@ -1,0 +1,8 @@
+modules:
+  health_http:
+    prober: http
+    timeout: 3s
+    http:
+      preferred_ip_protocol: ip4
+      follow_redirects: false
+      valid_status_codes: [200]

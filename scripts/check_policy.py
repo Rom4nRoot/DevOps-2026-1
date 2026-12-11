@@ -208,6 +208,16 @@ def check_cd_pipeline() -> None:
         fail("CODEOWNERS: не защищён каталог /release/")
 
 
+def check_infra_policy() -> None:
+    script = ROOT / "scripts" / "check_infra_policy.py"
+    if not (ROOT / "infra").exists() or not script.exists():
+        return
+    result = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        for line in result.stdout.splitlines()[1:]:
+            fail("infra: " + line.strip().lstrip("- ").strip())
+
+
 def main() -> int:
     global checks
     baseline = read_baseline()
@@ -220,6 +230,7 @@ def main() -> int:
         lambda: check_traceability(baseline),
         check_ci_pipeline,
         check_cd_pipeline,
+        check_infra_policy,
     ):
         check()
         checks += 1

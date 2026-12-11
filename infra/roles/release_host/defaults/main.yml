@@ -1,0 +1,13 @@
+---
+release_host_user: deploy
+release_host_base_dir: /opt/music-store
+release_host_image_repo: "{{ app_image_repo }}"
+release_host_http_port: "{{ app_http_port }}"
+release_host_access_token_expire_minutes: 30
+# Открытый SSH-ключ pipeline лабораторной 6 (не секрет). Задаётся в inventories/<окружение>/group_vars/all/vars.yml
+release_host_pipeline_public_key: ""
+# Секреты: значения приходят из зашифрованного vault.yml (переменные vault_*), значений по умолчанию нет
+release_host_postgres_password: "{{ vault_postgres_password }}"
+release_host_app_db_password: "{{ vault_app_db_password }}"
+release_host_migrator_db_password: "{{ vault_migrator_db_password }}"
+release_host_secret_key: "{{ vault_app_secret_key }}"

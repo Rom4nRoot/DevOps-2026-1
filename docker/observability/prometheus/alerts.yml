@@ -1,0 +1,24 @@
+groups:
+  - name: music-store
+    rules:
+      - alert: MusicStoreEdgeUnavailable
+        expr: probe_success{job="edge"} == 0 or up{job="edge"} == 0 or absent(probe_success{job="edge"})
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: Проверка /health через Nginx не проходит
+      - alert: MusicStoreDatabaseUnavailable
+        expr: music_store_database_ready{job="music-store"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: Экземпляр приложения не может обратиться к PostgreSQL
+      - alert: MusicStoreInstanceDown
+        expr: up{job="music-store"} == 0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: Prometheus не получает метрики приложения

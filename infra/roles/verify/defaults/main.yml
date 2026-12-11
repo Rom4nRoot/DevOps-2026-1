@@ -1,0 +1,8 @@
+---
+verify_app_port: "{{ app_http_port }}"
+verify_allowed_ports:
+  - 22
+  - "{{ app_http_port }}"
+verify_base_dir: /opt/music-store
+# true: отсутствие развёрнутого приложения считается ошибкой (для окружений, где выпуск уже выполнен)
+verify_require_app: false

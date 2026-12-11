@@ -22,7 +22,7 @@ lock: ## Зафиксировать точные версии зависимос
 	PYTHON=$(PYTHON) scripts/lock.sh
 
 run: ## Запустить приложение для разработки (http://localhost:8000)
-	cd $(BACKEND) && venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+	cd $(BACKEND) && venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload --no-access-log
 
 test: ## Все тесты + покрытие + отчёты (backend/reports/)
 	$(WITH_TEST_ENV) cd $(BACKEND) && venv/bin/pytest
@@ -137,3 +137,67 @@ ci-guard: ## Защита критических файлов: сравнени�
 
 release-check: ## Самопроверка скриптов выпуска на поддельном docker (без сервера)
 	bash release/selftest.sh
+
+# ---------- Лаб. 8: наблюдаемость в контейнерном окружении ----------
+OBS_COMPOSE := $(COMPOSE) --env-file .env.observability -f compose.yaml -f docker/observability/compose.yaml
+.PHONY: observe-up observe-check observe-down
+
+observe-up: container-env ## Запустить приложение и стек Prometheus / Grafana
+	@set -e; if [ ! -s .env.observability ]; then \
+		umask 077; password=$$(openssl rand -hex 24); \
+		printf 'GRAFANA_ADMIN_PASSWORD=%s\n' "$$password" > .env.observability; \
+	fi
+	$(OBS_COMPOSE) up -d --build
+
+observe-check: ## Проверить сбор метрик, правила и доступность Grafana
+	bash docker/observability/check.sh $(OBS_COMPOSE)
+
+observe-down: ## Остановить приложение и мониторинг с сохранением данных
+	$(OBS_COMPOSE) down
+
+
+# ---------- Лаб. 7: инфраструктура как код (Ansible) ----------
+.PHONY: infra-lock infra-deps infra-lint infra-check infra-apply infra-bootstrap infra-verify \
+        infra-idempotence infra-vault-init infra-vault-edit infra-vault-view
+INFRA := infra
+INFRA_ENV ?= staging
+INFRA_PLAY = cd $(INFRA) && INFRA_ENV=$(INFRA_ENV) venv/bin/ansible-playbook -i inventories/$(INFRA_ENV)/hosts.yml
+
+infra-lock: ## Зафиксировать версии Ansible и коллекций (infra/requirements*.txt, *.lock.yml)
+	PYTHON=$(PYTHON) bash $(INFRA)/scripts/lock.sh
+
+infra-deps: ## Поставить Ansible в infra/venv (версии из lock-файлов)
+	[ -f $(INFRA)/requirements.txt ] || PYTHON=$(PYTHON) bash $(INFRA)/scripts/lock.sh
+	[ -x $(INFRA)/venv/bin/python ] || $(PYTHON) -m venv $(INFRA)/venv
+	$(INFRA)/venv/bin/pip install -q -r $(INFRA)/requirements.txt
+	cd $(INFRA) && venv/bin/ansible-galaxy collection install -r requirements.lock.yml -p collections
+
+infra-lint: ## Проверка кода инфраструктуры: yamllint, ansible-lint, синтаксис, политика
+	cd $(INFRA) && venv/bin/yamllint -c .yamllint .
+	cd $(INFRA) && venv/bin/ansible-lint
+	cd $(INFRA) && venv/bin/ansible-playbook -i 'localhost,' -c local --syntax-check site.yml
+	$(INFRA)/venv/bin/python scripts/check_infra_policy.py
+
+infra-check: ## Показать, что изменится на узлах (INFRA_ENV=staging|production), ничего не меняя
+	$(INFRA_PLAY) site.yml --check --diff $(ARGS)
+
+infra-apply: ## Привести узлы к требуемому состоянию
+	$(INFRA_PLAY) site.yml $(ARGS)
+
+infra-bootstrap: ## Первая настройка чистой машины от администратора с паролем sudo (aurora)
+	$(INFRA_PLAY) site.yml -e ansible_user=aurora --ask-become-pass $(ARGS)
+
+infra-verify: ## Проверка состояния и доступности приложения без изменений
+	$(INFRA_PLAY) playbooks/verify.yml $(ARGS)
+
+infra-idempotence: ## Повторный запуск не должен ничего менять (changed=0)
+	bash $(INFRA)/scripts/idempotence.sh $(INFRA_ENV) $(ARGS)
+
+infra-vault-init: ## Создать зашифрованные секреты окружения (случайные пароли)
+	INFRA_ENV=$(INFRA_ENV) bash $(INFRA)/scripts/vault_init.sh $(INFRA_ENV)
+
+infra-vault-edit: ## Изменить зашифрованные секреты окружения
+	cd $(INFRA) && INFRA_ENV=$(INFRA_ENV) venv/bin/ansible-vault edit inventories/$(INFRA_ENV)/group_vars/all/vault.yml
+
+infra-vault-view: ## Показать зашифрованные секреты окружения
+	cd $(INFRA) && INFRA_ENV=$(INFRA_ENV) venv/bin/ansible-vault view inventories/$(INFRA_ENV)/group_vars/all/vault.yml

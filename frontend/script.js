@@ -154,9 +154,12 @@ async function deleteMusician(id) {
 }
 
 async function loadDiscs() {
-     try {
-        const discs = await apiRequest('/discs/');
+    const filter = document.getElementById('discs-in-stock');
+    const inStock = filter.checked;
+    try {
+        const discs = await apiRequest(inStock ? '/discs/?in_stock=true' : '/discs/');
         const musicians = await apiRequest('/musicians/');
+        if (filter.checked !== inStock) return;
         const tbody = document.querySelector('#discs-table tbody');
         tbody.innerHTML = '';
 

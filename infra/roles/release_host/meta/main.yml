@@ -1,0 +1,13 @@
+---
+galaxy_info:
+  role_name: release_host
+  author: music-store
+  description: Роль release_host проекта Music Store
+  license: MIT
+  min_ansible_version: "2.18"
+  platforms:
+    - name: Debian
+      versions:
+        - trixie
+  galaxy_tags: []
+dependencies: []

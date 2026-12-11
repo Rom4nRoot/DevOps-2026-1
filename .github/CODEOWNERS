@@ -24,3 +24,5 @@
 /.trivyignore                   @Skilzarik
 /CONTRIBUTING.md                @Skilzarik
 /release/                           @Skilzarik
+/infra/                              @Skilzarik
+/scripts/check_infra_policy.py       @Skilzarik

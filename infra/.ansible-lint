@@ -1,0 +1,9 @@
+---
+# Строгий профиль анализа. Исключения (skip_list, warn_list) запрещены без обоснования
+# (CONTRIBUTING.md, раздел 2); scripts/check_infra_policy.py следит, чтобы списки были пусты.
+profile: production
+exclude_paths:
+  - venv/
+  - collections/
+skip_list: []
+warn_list: []

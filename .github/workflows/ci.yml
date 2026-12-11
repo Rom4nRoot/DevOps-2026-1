@@ -147,6 +147,8 @@ jobs:
       - uses: ./.github/actions/ci-env
       - name: Контейнерная проверка окружения (compose, nginx, БД)
         run: bash ci/run.sh make container-check
+      - name: Сбор метрик и проверка остановки и восстановления БД
+        run: bash ci/run.sh env OBS_CHECK_DB_OUTAGE=1 make observe-up observe-check
 
   build:
     name: build

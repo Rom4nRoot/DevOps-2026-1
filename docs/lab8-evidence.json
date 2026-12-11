@@ -1,0 +1,133 @@
+{
+  "environment": "Local processes, PostgreSQL 16.2, Nginx 1.26.3, Prometheus 3.12.0, Grafana 12.3.1",
+  "release": {
+    "before": {
+      "timestamp": "2026-12-11T17:58:07.951451+00:00",
+      "health": {
+        "http_status": 200,
+        "status": "ok",
+        "database": "connected"
+      },
+      "version": {
+        "http_status": 200,
+        "version": "sha-f4591b176ad7e626ab9316a84eb16b57b434df2f",
+        "commit": "f4591b176ad7e626ab9316a84eb16b57b434df2f",
+        "instance": "app1"
+      }
+    },
+    "after": {
+      "timestamp": "2026-12-11T17:58:13.617493+00:00",
+      "health": {
+        "http_status": 200,
+        "status": "ok",
+        "database": "connected"
+      },
+      "version": {
+        "http_status": 200,
+        "version": "sha-a0bf57acc75fc37a6bdd321591a2a612631bafd1",
+        "commit": "a0bf57acc75fc37a6bdd321591a2a612631bafd1",
+        "instance": "app2"
+      }
+    },
+    "smoke_checks_before": 7,
+    "smoke_checks_after": 8
+  },
+  "database_outage": {
+    "grafana_panels": 10,
+    "grafana_datasource": "OK",
+    "external_metrics_status": 404,
+    "baseline": {
+      "timestamp": "2026-12-11T17:58:19.006155+00:00",
+      "probe_success": [
+        1.0
+      ],
+      "app_targets_up": [
+        1.0,
+        1.0
+      ],
+      "database_ready": [
+        1.0,
+        1.0
+      ],
+      "errors_503": [],
+      "firing": [],
+      "http": {
+        "status": 200,
+        "request_id": "8ec0124cb9e342f6815fd8c76a65b1d8",
+        "body": {
+          "status": "ok",
+          "database": "connected"
+        }
+      }
+    },
+    "incident": {
+      "timestamp": "2026-12-11T17:58:53.566055+00:00",
+      "probe_success": [
+        0.0
+      ],
+      "app_targets_up": [
+        1.0,
+        1.0
+      ],
+      "database_ready": [
+        0.0,
+        0.0
+      ],
+      "errors_503": [
+        22.0
+      ],
+      "firing": [
+        "MusicStoreEdgeUnavailable",
+        "MusicStoreDatabaseUnavailable",
+        "MusicStoreDatabaseUnavailable"
+      ],
+      "http": {
+        "status": 503,
+        "request_id": "6ad46fe4196f4dc1b9b2e6cb6271a25d",
+        "body": {
+          "status": "error",
+          "database": "disconnected",
+          "error": "database is down"
+        }
+      },
+      "log": {
+        "timestamp": "2026-12-11T17:58:53.572172+00:00",
+        "level": "ERROR",
+        "event": "database_unavailable",
+        "request_id": "6ad46fe4196f4dc1b9b2e6cb6271a25d",
+        "instance": "app2",
+        "method": "GET",
+        "route": "/health",
+        "status": 503,
+        "result": "error",
+        "duration_ms": 1.79
+      }
+    },
+    "recovered": {
+      "timestamp": "2026-12-11T17:58:59.712095+00:00",
+      "probe_success": [
+        1.0
+      ],
+      "app_targets_up": [
+        1.0,
+        1.0
+      ],
+      "database_ready": [
+        1.0,
+        1.0
+      ],
+      "errors_503": [
+        26.0
+      ],
+      "firing": [],
+      "http": {
+        "status": 200,
+        "request_id": "8a028050eb3342ffac158465c1905082",
+        "body": {
+          "status": "ok",
+          "database": "connected"
+        }
+      }
+    }
+  }
+}

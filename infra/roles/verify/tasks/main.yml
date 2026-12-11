@@ -1,0 +1,125 @@
+---
+- name: Сбор данных о службах
+  ansible.builtin.service_facts:
+  tags: [verify]
+
+- name: Docker запущен
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.services['docker.service'].state == 'running'
+    fail_msg: Служба docker не запущена
+    quiet: true
+  tags: [verify]
+
+# justified: у sshd нет модуля Ansible; команда только читает действующие настройки
+- name: Действующие настройки sshd
+  ansible.builtin.command: /usr/sbin/sshd -T
+  register: verify_sshd
+  changed_when: false
+  check_mode: false
+  tags: [verify]
+
+- name: Вход root и вход по паролю запрещены
+  ansible.builtin.assert:
+    that:
+      - "'permitrootlogin no' in verify_sshd.stdout"
+      - "'passwordauthentication no' in verify_sshd.stdout"
+    fail_msg: Настройки SSH не соответствуют требованиям безопасности
+    quiet: true
+  tags: [verify]
+
+# justified: у ufw нет модуля для чтения состояния; команда только читает
+- name: Состояние ufw
+  ansible.builtin.command: ufw status verbose
+  register: verify_ufw
+  changed_when: false
+  check_mode: false
+  tags: [verify]
+
+- name: Файрвол включён, входящие запрещены по умолчанию
+  ansible.builtin.assert:
+    that:
+      - "'Status: active' in verify_ufw.stdout"
+      - "'deny (incoming)' in verify_ufw.stdout"
+    fail_msg: Файрвол выключен или политика входящих не deny
+    quiet: true
+  tags: [verify]
+
+- name: В ufw нет правил, которых нет в требуемом состоянии
+  ansible.builtin.assert:
+    that:
+      - (verify_ufw_ports | difference(verify_allowed_ports | map('int') | list)) | length == 0
+    fail_msg: >-
+      В ufw есть лишние правила для портов {{ verify_ufw_ports | difference(verify_allowed_ports | map('int') | list) }}.
+      Вернуть требуемое состояние: make infra-apply ARGS="-e firewall_reset=true"
+    quiet: true
+  vars:
+    verify_ufw_ports: >-
+      {{ verify_ufw.stdout_lines
+         | select('match', '^\\d+(/tcp)?( \\(v6\\))?\\s+ALLOW IN')
+         | map('regex_replace', '^(\\d+).*$', '\\1')
+         | map('int') | unique | list }}
+  tags: [verify]
+
+# justified: конвейер ss, awk и sed нужен для разбора вывода; команда только читает состояние сети
+- name: Порты, слушающие не на loopback
+  ansible.builtin.shell:
+    cmd: set -o pipefail; ss -H -tln | awk '{print $4}' | grep -Ev '^(127\.|\[::1\])' | sed 's/.*://' | sort -un
+    executable: /bin/bash
+  register: verify_ports
+  changed_when: false
+  failed_when: verify_ports.rc not in [0, 1]
+  check_mode: false
+  tags: [verify]
+
+- name: Нет лишних открытых портов
+  ansible.builtin.assert:
+    that:
+      - (verify_ports.stdout_lines | map('int') | list | difference(verify_allowed_ports | map('int') | list)) | length == 0
+    fail_msg: "Лишние открытые порты: {{ verify_ports.stdout_lines | map('int') | list | difference(verify_allowed_ports | map('int') | list) }}"
+    quiet: true
+  tags: [verify]
+
+- name: Выпуск приложения развёрнут?
+  ansible.builtin.stat:
+    path: "{{ verify_base_dir }}/state/current"
+  register: verify_current
+  tags: [verify]
+
+- name: Доступность приложения (/health)
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ verify_app_port }}/health"
+    status_code: 200
+    return_content: true
+  register: verify_health
+  until: verify_health.status == 200
+  retries: 10
+  delay: 3
+  check_mode: false
+  when: verify_current.stat.exists
+  tags: [verify]
+
+- name: Версия работающего приложения (/version)
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ verify_app_port }}/version"
+    status_code: 200
+    return_content: true
+  register: verify_version
+  check_mode: false
+  when: verify_current.stat.exists
+  tags: [verify]
+
+- name: Приложение доступно
+  ansible.builtin.debug:
+    msg: "Приложение отвечает, версия {{ verify_version.json.version }}"
+  when: verify_current.stat.exists
+  tags: [verify]
+
+- name: Приложение ещё не развёрнуто
+  ansible.builtin.assert:
+    that:
+      - not (verify_require_app | bool)
+    fail_msg: Приложение не развёрнуто (нет state/current), а для этого окружения оно обязательно
+    success_msg: Приложение ещё не развёрнуто (первое развёртывание выполнит pipeline Deploy)
+  when: not verify_current.stat.exists
+  tags: [verify]

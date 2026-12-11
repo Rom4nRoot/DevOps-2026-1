@@ -1,0 +1,9 @@
+---
+# Сгенерировано командой make infra-lock. Руками не править.
+collections:
+  - name: ansible.posix
+    version: 2.2.2
+  - name: community.general
+    version: 14.1.0
+  - name: community.library_inventory_filtering_v1
+    version: 1.1.5
