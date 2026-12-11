@@ -18,6 +18,7 @@ base_users:
 base_sshd_allow_users: [ansible, aurora, deploy]
 
 release_host_pipeline_public_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDggIa4i9zc9bd41I0u2FeT6eY1Ouwf0XnSwJC7kljHN
+release_host_recover_confirmed_db_auth: true
 
 firewall_rules:
   - {port: 22, proto: tcp, from: 192.168.56.0/24, comment: "SSH из сети администрирования"}

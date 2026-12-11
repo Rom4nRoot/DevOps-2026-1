@@ -104,6 +104,55 @@ capture_failed_migration() {
   if [ -n "$reason" ]; then log "migrate: $reason"; fi
 }
 
+probe_database_roles() {
+  local id="$1" service
+  local query=$'from app.database import engine\nfrom sqlalchemy import text\nwith engine.connect() as conn: conn.execute(text("SELECT 1"))'
+  for service in migrate app1; do
+    compose_for "$id" run --rm --no-deps -T "$service" python -c "$query" || return 1
+  done
+}
+
+recover_database_auth() {
+  local id="$1" previous="$2" dir previous_env report replacement key
+  dir="$(rel_dir "$id")"
+  if [ -z "$previous" ] || ! grep -Fxq 'RELEASE_RECOVER_CONFIRMED_DB_AUTH=1' "$dir/env"; then return 0; fi
+
+  report="$(mktemp "$dir/db-preflight-XXXXXX.log")" || return 1
+  if probe_database_roles "$id" > "$report" 2>&1; then
+    rm -f "$report"
+    log "предварительная проверка PostgreSQL: обе роли доступны"
+    return 0
+  fi
+  if ! grep -Fiq 'password authentication failed' "$report"; then
+    log "предварительная проверка PostgreSQL не прошла. Журнал: $report"
+    return 1
+  fi
+
+  [[ "$previous" =~ $ID_RE ]] || return 1
+  previous_env="$(rel_dir "$previous")/env"
+  for key in POSTGRES_PASSWORD APP_DB_PASSWORD MIGRATOR_DB_PASSWORD; do
+    grep -Eq "^${key}=." "$previous_env" || { log "в подтверждённом выпуске отсутствует $key"; return 1; }
+  done
+
+  # Существующий том PostgreSQL сохраняет свои пароли. Меняем только снимок нового выпуска.
+  replacement="$(mktemp "$dir/env-XXXXXX")" || return 1
+  if ! awk -F= '
+    FNR == NR && $1 ~ /^(POSTGRES_PASSWORD|APP_DB_PASSWORD|MIGRATOR_DB_PASSWORD)$/ { credentials[$1] = $0 }
+    FNR == NR { next }
+    { print ($1 in credentials) ? credentials[$1] : $0 }
+  ' "$previous_env" "$dir/env" > "$replacement" || ! mv -f "$replacement" "$dir/env"; then
+    rm -f "$replacement"
+    return 1
+  fi
+
+  log "PostgreSQL отклонил пароль из Vault. Проверяю учётные данные подтверждённого выпуска"
+  if ! probe_database_roles "$id" >> "$report" 2>&1; then
+    log "с подтверждёнными учётными данными PostgreSQL также недоступен. Журнал: $report"
+    return 1
+  fi
+  log "обе роли PostgreSQL доступны с учётными данными подтверждённого выпуска. Сверьте пароли в staging Vault"
+}
+
 backup_db() {
   local cur out; cur="$(state current)"
   [ -n "$cur" ] || { log "резервная копия пропущена: предыдущего выпуска нет"; return 0; }
@@ -152,11 +201,16 @@ cmd_deploy() {
   rev="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$repo:$tag" 2>/dev/null || true)"
   [ "sha-$rev" = "$tag" ] || { echo failed > "$dir/STATUS"; die "образ $repo:$tag собран не из коммита $tag (revision='$rev')"; }
 
+  prev="$(state current)"
+  if ! recover_database_auth "$id" "$prev"; then
+    echo failed > "$dir/STATUS"; history preflight-failed "$id"
+    die "проверка учётных данных PostgreSQL не пройдена"
+  fi
+
   log "3/5 резервная копия БД"
   backup_db "$id"
 
   log "4/5 запуск нового выпуска"
-  prev="$(state current)"
   if ! switch_to "$id" || ! wait_healthy "$id" "$HEALTH_TIMEOUT"; then
     log "новый выпуск не стал здоровым"
     compose_for "$id" ps -a || true
